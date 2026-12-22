@@ -1,0 +1,87 @@
+name: nova-wear
+
+services:
+  web:
+    build:
+      context: .
+      dockerfile: docker/php/Dockerfile
+    container_name: nova-web
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:8088:80"
+    volumes:
+      - ./:/var/www/html
+      - ./docker/php/uploads.ini:/usr/local/etc/php/conf.d/uploads.ini:ro
+    environment:
+      TZ: Asia/Ho_Chi_Minh
+      # ---- Cấu hình CodeIgniter 4 (đọc từ biến môi trường) ----
+      CI_ENVIRONMENT: ${CI_ENVIRONMENT:-development}          # đổi thành production khi đưa lên server thật
+      app_baseURL: "${APP_BASE_URL:-http://localhost:8088/}"
+      NOVA_APP_BASE_URL: "${APP_BASE_URL:-http://localhost:8088/}"
+      VNPAY_TMN_CODE: "${VNPAY_TMN_CODE:-}"
+      VNPAY_HASH_SECRET: "${VNPAY_HASH_SECRET:-}"
+      VNPAY_RETURN_URL: "${VNPAY_RETURN_URL:-http://localhost:8088/payments/vnpay/return}"
+      app_indexPage: ""
+      app_appTimezone: "Asia/Ho_Chi_Minh"
+      # Luôn dùng MySQL nội bộ Docker, không dùng cấu hình localhost cũ.
+      NOVA_DOCKER_MODE: "1"
+      database_default_hostname: db
+      database_default_port: "3306"
+      database_default_database: nova_wear_db
+      database_default_username: ${NOVA_MYSQL_USER:-nova_app}
+      database_default_password: ${NOVA_MYSQL_PASSWORD:-nova_dev_password}
+      database_default_DBDriver: MySQLi
+      database_default_charset: utf8mb4
+      database_default_DBCollat: utf8mb4_unicode_ci
+      session_expiration: "1800"           # tự đăng xuất sau 30 phút không hoạt động
+      security_regenerate: "false"
+      # Chỉ cho khách ĐÃ MUA sản phẩm mới được đánh giá? (true/false)
+      nova_reviewRequirePurchase: "false"
+    depends_on:
+      db:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "php", "/var/www/html/bin/check-web.php"]
+      interval: 15s
+      timeout: 10s
+      retries: 12
+      start_period: 120s
+
+  db:
+    image: mysql:8.4
+    container_name: nova-db
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:3308:3306"
+    environment:
+      TZ: Asia/Ho_Chi_Minh
+      MYSQL_ROOT_PASSWORD: ${NOVA_MYSQL_ROOT_PASSWORD:-root}
+      MYSQL_DATABASE: nova_wear_db
+      MYSQL_USER: ${NOVA_MYSQL_USER:-nova_app}
+      MYSQL_PASSWORD: ${NOVA_MYSQL_PASSWORD:-nova_dev_password}
+    volumes:
+      - nova_wear_db_data:/var/lib/mysql
+      - ./database/schema.sql:/docker-entrypoint-initdb.d/01-schema.sql:ro
+      - ./database/seed.sql:/docker-entrypoint-initdb.d/02-seed.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", 'mysql --protocol=TCP -h 127.0.0.1 -u "$$MYSQL_USER" -p"$$MYSQL_PASSWORD" "$$MYSQL_DATABASE" -e "SELECT 1" >/dev/null 2>&1']
+      interval: 5s
+      timeout: 5s
+      retries: 30
+      start_period: 20s
+
+  phpmyadmin:
+    image: phpmyadmin:5
+    container_name: nova-pma
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:8081:80"
+    environment:
+      PMA_HOST: db
+      PMA_USER: root
+      PMA_PASSWORD: ${NOVA_MYSQL_ROOT_PASSWORD:-root}
+    depends_on:
+      - db
+
+volumes:
+  nova_wear_db_data:
