@@ -1,0 +1,15 @@
+.env
+vendor/
+writable/cache/*
+writable/logs/*
+writable/session/*
+writable/debugbar/*
+writable/uploads/*
+!writable/*/index.html
+!writable/*/.gitkeep
+.DS_Store
+
+# Local configuration backups and database export files
+.env.*
+*.sql.bak
+*.sql.backup
